@@ -432,7 +432,7 @@ The per-analysis block is merged into `config.raw[<analysis>]` by
 
 ## The CLI
 
-Everything runs through one entry point with five subcommands.
+Everything runs through one entry point. The main subcommands:
 
 | Subcommand | Purpose |
 |---|---|
@@ -441,6 +441,7 @@ Everything runs through one entry point with five subcommands.
 | `list` | what this install can run. Analyses by default (+ selectable dims; paradigm-aware with `--study`); `--atlases` the registered parcellations with parcel counts and coverage; `--plugins` installed plugins and the analyses that left core; `--all` everything |
 | `figure` | regenerate on-demand summary figures from existing tables |
 | `init` | scaffold a study config from a reconstruction directory |
+| `posthoc wpet` | within-parcel exclusion test on an existing electrode field: can it be structure X alone? ([method](docs/methods/WPET.md)) |
 
 ### `run`
 
@@ -877,6 +878,7 @@ report.
 | [`docs/methods/HYPOTHESIS.md`](docs/methods/HYPOTHESIS.md) | the hypothesis layer — kinds, adapters, usage |
 | [`docs/methods/DESIGN_SPEC.md`](docs/methods/DESIGN_SPEC.md) | design rationale for `design:`/`hypotheses:` + FDR scope |
 | [`docs/methods/CONNECTIVITY_METHODS.md`](docs/methods/CONNECTIVITY_METHODS.md) | equation-checked provenance for every connectivity / coupling / directed metric |
+| [`docs/methods/WPET.md`](docs/methods/WPET.md) | the within-parcel exclusion test: inputs, statistics, wording, why difference fields are refused |
 | [`CHANGELOG.md`](CHANGELOG.md) | version history |
 | [`docs/archive/`](docs/archive/README.md) | completed/superseded planning docs — **not current** |
 

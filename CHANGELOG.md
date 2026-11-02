@@ -16,6 +16,11 @@
 
 ### Added
 
+- **`source-analytics posthoc wpet`: the within-parcel exclusion test** (`posthoc/`, `docs/methods/WPET.md`). Tests whether
+  an electrode field is consistent with one structure alone inside a parcel, against named others, using
+  source-localization's head-model export. It can exclude a structure and cannot name one. Declared in the study YAML's
+  `posthoc.wpet` block; writes `tables/<paradigm>/wpet/`. KO-WT difference fields are refused.
+
 - **Minimum detectable effect on every tabular hypothesis row** (for DUET OPEN.md #151, which reads each
   finding's size against it). New columns `mde` (`(qt(0.975, df) + qt(0.80, df)) * SE`, normal quantiles when
   df is infinite), `mde_percent` (of the reference group's mean; blank for slopes, omnibus rows, and a reference

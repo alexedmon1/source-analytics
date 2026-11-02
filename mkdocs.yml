@@ -39,6 +39,7 @@ nav:
       - Connectivity metrics: methods/CONNECTIVITY_METHODS.md
       - Hypothesis layer (usage): methods/HYPOTHESIS.md
       - Hypothesis layer (design): methods/DESIGN_SPEC.md
+      - Within-parcel exclusion test: methods/WPET.md
   - Pending changes:
       - Vertex split + source naming: plans/SOURCE_NAMING_AND_VERTEX_PLAN.md
   - Archive (historical plans):

@@ -909,6 +909,22 @@ def cmd_bayes(args):
         sys.exit(1)
 
 
+def cmd_posthoc_wpet(args):
+    """Within-parcel exclusion test (docs/methods/WPET.md). Settings come from the study YAML's ``posthoc:`` block."""
+    from . import __version__
+    from .posthoc import PosthocConfigError, parse_wpet_config, run_wpet
+
+    config = StudyConfig.from_yaml(args.study)
+    try:
+        wpet = parse_wpet_config(config.raw.get("posthoc"), Path(args.study).resolve().parent)
+        written = run_wpet(wpet, Path(args.out) if args.out else config.results_dir, version=__version__)
+    except (PosthocConfigError, ValueError, FileNotFoundError) as exc:
+        print(f"ERROR: {exc}")
+        sys.exit(1)
+    for paradigm, path in written.items():
+        print(f"wpet: {paradigm} -> {path}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="source-analytics",
@@ -1067,6 +1083,14 @@ def main():
                          help="Write the table and fits here instead of the study's results/analytics trees "
                               "(use when the study's results are frozen)")
     p_bayes.set_defaults(func=cmd_bayes)
+
+    p_post = subparsers.add_parser("posthoc", help="Post-hoc tests called on existing results, declared in the study YAML")
+    post_sub = p_post.add_subparsers(dest="posthoc_command", required=True)
+    p_wpet = post_sub.add_parser("wpet", help="Within-parcel exclusion test: can this field be structure X alone? "
+                                              "(docs/methods/WPET.md)")
+    p_wpet.add_argument("--study", type=Path, required=True, help="Study YAML; its posthoc.wpet block holds every setting")
+    p_wpet.add_argument("--out", type=Path, help="Write tables/ here instead of the study's results tree")
+    p_wpet.set_defaults(func=cmd_posthoc_wpet)
 
     p_bench = subparsers.add_parser(
         "benchmark",
