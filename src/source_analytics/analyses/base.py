@@ -362,13 +362,18 @@ class BaseAnalysis(ABC):
         data) and returns a picklable payload; the parent merges serially, so the
         result is identical to the serial path regardless of worker count/order.
         """
-        from joblib import Parallel, delayed
+        from joblib import Parallel, delayed, parallel_config
 
-        logger.info("Step 2/6: Processing %d subjects (%d parallel workers)",
-                    len(subjects), n_jobs)
-        results = Parallel(n_jobs=n_jobs, prefer="processes")(
-            delayed(_compute_subject_worker)(self, s) for s in subjects
-        )
+        threads = _threads_per_worker(n_jobs)
+        logger.info("Step 2/6: Processing %d subjects (%d parallel workers, %d library threads each)",
+                    len(subjects), n_jobs, threads)
+        # Each worker's BLAS/OpenMP threads are capped so workers x threads stays within the
+        # cores. joblib's loky backend does this by default; it is set here so the cap does
+        # not depend on that default or on an outer parallel_config.
+        with parallel_config(backend="loky", inner_max_num_threads=threads):
+            results = Parallel(n_jobs=n_jobs)(
+                delayed(_compute_subject_worker)(self, s) for s in subjects
+            )
         merged = 0
         for subject, payload in zip(subjects, results):
             if payload is None:
@@ -827,6 +832,16 @@ class BaseAnalysis(ABC):
         self._write_provenance(subjects, manifests, steps)
 
         logger.info("=== %s complete ===", self.name)
+
+
+def _threads_per_worker(n_workers: int) -> int:
+    """Library threads each of ``n_workers`` processes may use so the total stays within the cores."""
+    import os
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except AttributeError:
+        cores = os.cpu_count() or 1
+    return max(1, cores // max(1, int(n_workers)))
 
 
 def _compute_subject_worker(analysis: "BaseAnalysis", subject: SubjectInfo):
