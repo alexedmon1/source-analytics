@@ -42,7 +42,7 @@ atlas = ["nibabel>=5.0"]
 mvpa = ["scikit-learn>=1.3"]
 network = ["networkx>=3.0"]
 render = ["markdown>=3.4"]
-results = ["lumiere @ git+https://github.com/alexedmon1/lumiere@98072ed371dd34b86e15d595789df8a2650a5965"]
+results = ["lumiere @ git+https://github.com/alexedmon1/lumiere@c3823b2134ad215dd2fde5d4093365bace4e30a4"]
 dev = ["pytest>=7.0", "black", "ruff"]
 all = ["source-analytics[mne,atlas,mvpa,network,render,results,dev]"]
 
