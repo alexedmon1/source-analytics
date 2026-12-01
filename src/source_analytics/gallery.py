@@ -68,6 +68,13 @@ def attach_figures(analysis: Any, drawn_now: set[str] | None = None) -> int:
     pngs = sorted(Path(analysis.fig_dir).glob("*.png")) if Path(analysis.fig_dir).is_dir() else []
     records = read_records(analysis.fig_dir)
     spec = getattr(analysis, "RESULTS_SPEC", None)
+    for_run = getattr(analysis, "results_spec", None)   # the spec filled in for the run, if any
+    if callable(for_run):
+        try:
+            spec = for_run()
+        except Exception as exc:  # noqa: BLE001 - fall back to the class's spec
+            logger.info("Gallery: %s's results spec for the run not built (%s); using the class's",
+                        analysis.name, exc)
     measures = dict(getattr(spec, "measures", None) or {})
     tables = {t.get("path") for t in a.get("tables") or []}
     target = folder / FIGURES

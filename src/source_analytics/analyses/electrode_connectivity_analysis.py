@@ -269,6 +269,7 @@ class ElectrodeConnectivityAnalysis(BaseAnalysis):
         )
         data, sfreq, ch_names, ch_coords = load_eeglab_set(
             eeg_path, target_sfreq=target_sfreq,
+            exclude_events=self._exclude_events(),
         )
 
         uid = f"{subject.group}_{subject.subject_id}"

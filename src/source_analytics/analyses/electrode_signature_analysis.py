@@ -325,7 +325,8 @@ class ElectrodeSignatureAnalysis(BaseAnalysis):
             or self.config.raw.get(self.name, {}).get("target_sfreq")
         )
         data, sfreq, ch_names, ch_coords = load_eeglab_set(
-            eeg_path, target_sfreq=target_sfreq)
+            eeg_path, target_sfreq=target_sfreq,
+            exclude_events=self._exclude_events())
 
         if self._sfreq is None:
             self._sfreq = sfreq

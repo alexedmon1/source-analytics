@@ -26,7 +26,7 @@ _RETIREMENT_CONTEXTS = ("Retired: the vertex level", "Core concepts",
                         "Analysis catalog")
 
 # Names that look like analyses but are config keys.
-_NOT_ANALYSES = {"roi_categories"}
+_NOT_ANALYSES = {"roi_categories", "electrode_categories"}
 
 
 def _readme() -> str:

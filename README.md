@@ -332,6 +332,29 @@ asks for `signed=True`. Two things do follow from it:
 These need a `subject_roster.csv` (`subject_id, group, eeg_filename, eeg_dir`) set
 via `electrode.subject_roster` in the config.
 
+**Dropping epochs by event name.** An epoched recording can hold epochs that are
+not locked to the stimulus, such as epochs whose events are named `dummy…`.
+`electrode.exclude_events` drops them on load, before anything is computed, in
+every electrode module that reads EEGLAB files:
+
+```yaml
+electrode:
+  subject_roster: ./subject_roster.csv
+  exclude_events: ["dummy*"]         # fnmatch patterns on each epoch's event name; default: none
+```
+
+An epoch's name is its event type as MNE's `read_epochs_eeglab` names it: the type
+of its one event, or its events' types joined by `/` when it holds several
+(`EEG.epoch(i).eventtype`, or `EEG.event` grouped by `event.epoch` when the file
+has no `EEG.epoch`). So `["dummy*"]` drops what `not name.startswith("dummy")` keeps
+on an MNE `Epochs`. Matching is case-sensitive. A recording with no matching names
+keeps every epoch; a file that names no epochs keeps them all, with a warning; a
+recording whose every epoch matches fails that subject. An analysis's own block can
+set `exclude_events` too, and wins (`exclude_events: []` there turns it off for that
+module). Each load logs how many epochs were kept and dropped; `electrode_evoked`
+also writes them per subject to `data/electrode_evoked_epochs.csv`, and its `n_epochs`
+column (which debiased ITC uses) is the kept count.
+
 Two discovery layouts are supported. **Grouped** (the folder name is the group):
 
 ```
@@ -464,6 +487,9 @@ paradigms:
 | `bands` | all spectral/connectivity | frequency bands analysed |
 | `pipeline.atlas`, `atlas_files`, `atlas_dir` | atlas I/O, R region tier, mosaics | which parcellation the ROI data use: resolved by name through source-localization's `registry.yaml` to that atlas's own labels / mapping / categories / anatomy; `atlas_files` names the files of an unregistered atlas. The 10× voxel convention is read from each NIfTI header, never inferred from its filename |
 | `roi_categories` | region tier (Python + R), mosaics | category → ROI map. The study's map (or a profile's narrowing) always wins over the atlas default, on the Python and R sides alike |
+| `electrode.subject_roster`, `electrode.target_sfreq` | electrode modules | each subject's EEGLAB file; resampling on load |
+| `electrode.exclude_events` (or `<analysis>.exclude_events`) | electrode modules | fnmatch patterns on epoch event names; matching epochs are dropped on load (default none; see "Input") |
+| `electrode_categories` | `electrode_psd`, `electrode_aperiodic`, `electrode_evoked` (R region tier; `electrode_evoked` also its region hypothesis table), `electrode_connectivity` (cluster regions) | region → electrodes |
 | `drop_parcels` | region-level modules (Python + R) | parcels left out of the whole study, e.g. one some subject's run has no sources in (see "Run provenance"); removed from `roi_categories` and profiles' ROIs |
 | `<analysis>.r_timeout_sec` | R-backed analyses | wall-clock limit for that module's R statistics step; unset = no limit. A step that fails or times out fails the run (exit 1); a paradigm-wide run finishes its other modules first |
 | `epoch_sampling` | spectral/connectivity, all levels | random-epoch resampling (`n_bootstrap: 0` = full timeseries). Precedence: global → `<paradigm>.epoch_sampling` → per-analysis block |
@@ -626,6 +652,31 @@ them under) plus `requires` (every upstream module, for run ordering).
 | Analysis | Level | Computes |
 |---|---|---|
 | `roi_evoked`, `electrode_evoked` | ROI, elec | ITC (raw + debiased), ERSP, single-trial power, induced power, ERP amplitude/latency. Descriptive `group × unit` LMM in R plus declared hypotheses (`_evoked_hypotheses.py`, measure as facet) |
+
+`electrode_evoked` with the study's `electrode_categories` (below) also averages each
+measure over each region's electrodes, per subject, and tests the declared hypotheses
+on those means: `data/electrode_evoked_region_measures.csv` (subject × region ×
+measure, with `n_electrodes` averaged and `n_electrodes_defined`) and
+`tables/…/electrode_evoked_region_hypotheses.csv` beside the per-electrode
+`electrode_evoked_hypotheses.csv`. Same adapter and contract columns; each measure is
+one correction family across the regions, as it is across the electrodes. The region
+table adds `n_electrodes` (the region's electrodes) and `n_electrodes_min` (the fewest
+any subject's mean was over). An electrode missing from a recording, or skipped as
+bad data, is left out of that subject's region mean, not imputed; a subject with none
+of a region's electrodes has no value for it. Epochs can be dropped by event name
+first (`electrode.exclude_events`, above). For the 30-site mouse array the six
+Jonak et al. (2020) regions are, as source-localization's
+`data/electrodes/mouse_array_regions.yaml` has them:
+
+```yaml
+electrode_categories:
+  Left Frontal: [E12, E13, E14, E15]
+  Right Frontal: [E16, E17, E18, E19]
+  Left Medial: [E7, E8, E9, E10, E11]
+  Right Medial: [E20, E21, E22, E23, E24]
+  Left Posterior: [E1, E2, E3, E4, E5, E6]
+  Right Posterior: [E25, E26, E27, E28, E29, E30]
+```
 
 ### Retired: the vertex level
 
@@ -806,7 +857,7 @@ from the config itself. It will not replace a folder it did not build, such as a
 gallery from the retired source-lightbox.
 
 **The shared results specification.** With the `results` extra installed, a module
-that declares a `RESULTS_SPEC` (today `roi_aperiodic`) describes its hypothesis
+that declares a `RESULTS_SPEC` (all but `roi_evoked` and `roi_network`) describes its hypothesis
 tables by Lumière's results specification whenever its statistics run: an
 `analysis.json` saying what the analysis is (id `eeg/<type>/<name>/<paradigm>`,
 domain, task, atlas, the correction families from `fdr_family`, caveats), a column
@@ -816,6 +867,17 @@ package, and `lumiere check <tables dir>` checks them. In those tables R's
 `NA` becomes an empty cell and a `measure` column gives the vocabulary's name for
 `dv` (`aperiodic_exponent`). Without the extra nothing is written and nothing else
 changes. The writer is `results_spec.py`.
+
+`electrode_evoked`'s `analysis.json` (id `eeg/sensor/evoked/<paradigm>`) is filled in
+from the study each run: its measures by the study's names, each mapped to the
+vocabulary by its type (`itc`; debiased ITC is listed as `itc` too, as the
+vocabulary has no name for it, and `measure_name`'s levels say which rows are which),
+and `design` carries, beside `n` and `groups`, `measure_definitions` (name, kind,
+band, window), `regions` (the `electrode_categories` used) and `epochs` (the
+`exclude_events` patterns, and the kept and dropped counts from
+`data/electrode_evoked_epochs.csv`). The region table is the headline when there are
+regions. These three `design` fields are this package's, beyond the specification's
+own; `lumiere check` accepts them.
 
 > Figures are **render-on-demand** — they are not auto-regenerated when data
 > changes. Re-run the `figures` step (or `source-analytics figure …`) before

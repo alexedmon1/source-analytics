@@ -4,6 +4,28 @@
 
 ### Added
 
+- **Electrode epochs dropped by event name** (`electrode.exclude_events`, fnmatch patterns, e.g. `["dummy*"]`;
+  default none, so nothing changes without it). The EEGLAB loader names each epoch as MNE's `read_epochs_eeglab`
+  does (its event type, or its events' types joined by `/`) and drops the matching epochs before anything is
+  computed, in every electrode module (`electrode_evoked`, `electrode_psd`, `electrode_aperiodic`,
+  `electrode_connectivity`, `electrode_signature`); an analysis's own `exclude_events` wins. Recordings of
+  stimulus-locked and non-locked ("dummy") epochs had all their epochs in ITC, which diluted it.
+  `electrode_evoked` writes `data/electrode_evoked_epochs.csv` (per subject: epochs in the file, kept, dropped,
+  the dropped names), and its `n_epochs` is the kept count. Checked against MNE's reading of the same file.
+- **`electrode_evoked` region summary.** With the study's `electrode_categories` (for the mouse array, the six
+  Jonak et al. 2020 regions), each measure is averaged per subject over each region's electrodes present
+  (`data/electrode_evoked_region_measures.csv`, with the electrodes averaged), and the declared hypotheses are
+  run on those means with the same adapter: `electrode_evoked_region_hypotheses.csv` beside
+  `electrode_evoked_hypotheses.csv`, one correction family per measure across the regions, with the contract
+  columns (n, n_a/n_b, the effect's interval, MDE) and `n_electrodes` / `n_electrodes_min`.
+- **`electrode_evoked` writes `analysis.json`** (Lumière results specification, id
+  `eeg/sensor/evoked/<paradigm>`), describing both hypothesis tables, the region table the headline when there
+  are regions. It is filled in from the study each run: the study's measure names mapped to the vocabulary by
+  type (debiased ITC as `itc`, the vocabulary having no name for it), and `design.measure_definitions`,
+  `design.regions` and `design.epochs` (the exclusion and the kept and dropped counts). A module can now fill
+  in its spec per run (`BaseAnalysis.results_spec()`; `ResultsSpec.description` / `.design`), which the gallery
+  also reads. `results_spec.columns` describes `n_electrodes` and `n_electrodes_min`.
+
 - **source-localization's run records are read** (D10 plan step 1b). The pooling check now also compares the
   inverse's regularisation (`inverse.snr` / `lambda2`), the BEM mesh's vertices, the analytic sphere's electrode
   placement and electrode centring, the inverse standardisation (`step5_inverse_standardisation.json`), and for

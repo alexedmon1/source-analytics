@@ -279,6 +279,17 @@ and so its own family, and a facet is that same family boundary expressed in a l
   axis** — each measure definition already fixes its own band and time window — so the band
   coordinate is null. Additive: the descriptive `group * roi` LMM in the R scripts is unchanged
   and still runs. Verified on planted synthetic signal in `tests/test_evoked_hypotheses.py`.
+  **Regions (`electrode_evoked`):** with the study's `electrode_categories`, the same adapter also
+  runs on each subject's mean of each measure over each region's electrodes (spatial `region`),
+  writing `electrode_evoked_region_hypotheses.csv` beside the per-electrode table: one family per
+  hypothesis × measure across the regions (six for the mouse array's Jonak et al. 2020 regions),
+  BH by default. A region mean is over the member electrodes present in that subject's measure
+  table (an electrode missing from the recording, or skipped as bad data, is left out, not
+  imputed; a subject with none of a region's electrodes contributes no value there); the table
+  adds `n_electrodes` (the region's electrodes) and `n_electrodes_min` (the fewest any subject's
+  mean used). The test is a one-way `value ~ group` model per cell, one value per subject, as at
+  the electrode level. Verified in `tests/test_electrode_evoked_regions.py` (region mean = mean of
+  its electrodes; the planted region's estimate = the difference of the groups' region means).
 - ✅ **vertex_evoked (permutation adapter):** per-measure vertex maps through the same map+cluster
   contract as `vertex_cluster` (band coordinate = measure name, dv = measure type).
 - ⏳ **specials:** `vertex_signature` (decoding), `electrode_comparison` / `fcd_comparison`
