@@ -32,6 +32,14 @@ This is **additive**. It does not replace the descriptive ``group * roi`` LMM
 the R scripts run: that is a whole-brain omnibus over every spatial unit, while
 this is the a-priori path, one declared contrast/omnibus/equivalence per
 ``hypotheses:`` entry. Both tables are written.
+
+**Regions.** ``electrode_evoked`` also tests each measure's per-subject mean over
+each region of the study's ``electrode_categories``
+(:func:`write_evoked_region_hypotheses`), with the same adapter and the same
+facet, so each measure is one family across the regions. The region table
+(``<name>_region_hypotheses.csv``) adds ``n_electrodes`` (the region's electrodes)
+and ``n_electrodes_min`` (the fewest any subject's mean was taken over); see
+:mod:`._electrode_regions` for how a missing electrode is handled.
 """
 
 from __future__ import annotations
@@ -72,7 +80,11 @@ def evoked_hypothesis_frame(analysis, measures_csv: str) -> pd.DataFrame | None:
 
     if df.empty:
         return None
+    return _alias_factor(analysis, df)
 
+
+def _alias_factor(analysis, df: pd.DataFrame) -> pd.DataFrame | None:
+    """The table with the design factor as a column (aliased from ``group``)."""
     # The design factor is whatever the spec names it; rows always carry the
     # group under "group", so alias when a study renames the factor.
     factor = analysis.config.design_spec.factor
@@ -87,11 +99,13 @@ def evoked_hypothesis_frame(analysis, measures_csv: str) -> pd.DataFrame | None:
     return df
 
 
-def write_evoked_hypotheses(analysis, *, spatial_col: str, measures_csv: str):
+def write_evoked_hypotheses(analysis, *, spatial_col: str, measures_csv: str,
+                            frame: pd.DataFrame | None = None, prefix: str | None = None):
     """Run every declared hypothesis over an evoked measure table.
 
-    Writes the additive ``<name>_hypotheses.csv``. No-op when nothing is
-    declared. See the module docstring for why the measure is the facet.
+    Writes the additive ``<prefix>_hypotheses.csv`` (``prefix`` defaults to the
+    module's name). No-op when nothing is declared. See the module docstring for
+    why the measure is the facet.
 
     Parameters
     ----------
@@ -103,12 +117,19 @@ def write_evoked_hypotheses(analysis, *, spatial_col: str, measures_csv: str):
     measures_csv
         Basename of the module's exported measures CSV, used as the fallback
         source when no rows are in memory.
+    frame
+        A measure table to test in place of the module's own (the region means).
+    prefix
+        The table's name before ``_hypotheses.csv``.
     """
     spec = analysis.config.design_spec
     if spec is None or not spec.hypotheses:
         return None
 
-    df = evoked_hypothesis_frame(analysis, measures_csv)
+    if frame is not None:
+        df = _alias_factor(analysis, frame) if not frame.empty else None
+    else:
+        df = evoked_hypothesis_frame(analysis, measures_csv)
     if df is None:
         return None
     if spatial_col not in df.columns:
@@ -122,7 +143,7 @@ def write_evoked_hypotheses(analysis, *, spatial_col: str, measures_csv: str):
 
     wanted = analysis._selection.get("hypothesis")
     return write_module_hypotheses_tabular(
-        df, analysis.config, analysis.tbl_dir, prefix=analysis.name,
+        df, analysis.config, analysis.tbl_dir, prefix=prefix or analysis.name,
         value_col="value", spatial_col=spatial_col,
         facet_cols=("measure_name",),
         # No band axis: absent from the frame, so the adapter runs a single
@@ -130,3 +151,59 @@ def write_evoked_hypotheses(analysis, *, spatial_col: str, measures_csv: str):
         band_col="band",
         hypothesis=",".join(sorted(wanted)) if wanted else None,
     )
+
+
+def region_hypothesis_frame(analysis, categories: dict, *, spatial_col: str,
+                            measures_csv: str) -> pd.DataFrame | None:
+    """The per-subject region means of the module's measure table, or None."""
+    from ._electrode_regions import region_means
+
+    df = evoked_hypothesis_frame(analysis, measures_csv)
+    if df is None or spatial_col not in df.columns:
+        return None
+    keys = ["subject", _ROW_GROUP_KEY, "measure_name"]
+    factor = analysis.config.design_spec.factor
+    if factor not in keys:
+        keys.insert(2, factor)
+    out = region_means(df, categories, spatial_col=spatial_col, keys=tuple(keys))
+    return None if out.empty else out
+
+
+def write_evoked_region_hypotheses(analysis, categories: dict, *, spatial_col: str,
+                                   measures_csv: str):
+    """Declared hypotheses on the region means; writes ``<name>_region_hypotheses.csv``.
+
+    The same adapter, facet and correction as the per-electrode table, with the
+    region in ``spatial``: each measure is one family across the regions. Adds
+    ``n_electrodes`` (the region's electrodes in ``electrode_categories``) and
+    ``n_electrodes_min`` (the fewest of them any subject's mean was taken over)
+    after ``measure_name``. No-op when nothing is declared or no electrode of
+    any region is in the table.
+    """
+    from ._electrode_regions import electrode_counts
+
+    spec = analysis.config.design_spec
+    if spec is None or not spec.hypotheses or not categories:
+        return None
+    region_df = region_hypothesis_frame(analysis, categories, spatial_col=spatial_col,
+                                        measures_csv=measures_csv)
+    if region_df is None:
+        logger.warning("%s: no electrode of any region is in the measure table -- "
+                       "no region hypotheses.", analysis.name)
+        return None
+    prefix = f"{analysis.name}_region"
+    out = write_evoked_hypotheses(analysis, spatial_col="region", measures_csv=measures_csv,
+                                  frame=region_df, prefix=prefix)
+    if out is None:
+        return None
+
+    counts = electrode_counts(region_df).rename(columns={"region": "spatial"})
+    out = out.merge(counts, on=["spatial", "measure_name"], how="left")
+    order = list(out.columns)
+    for c in ("n_electrodes", "n_electrodes_min"):
+        order.remove(c)
+    at = order.index("measure_name") + 1
+    order[at:at] = ["n_electrodes", "n_electrodes_min"]
+    out = out[order]
+    out.to_csv(Path(analysis.tbl_dir) / f"{prefix}_hypotheses.csv", index=False)
+    return out

@@ -180,6 +180,7 @@ class ElectrodeAperiodicAnalysis(BaseAnalysis):
         )
         data, sfreq, ch_names, _ = load_eeglab_set(
             eeg_path, target_sfreq=target_sfreq,
+            exclude_events=self._exclude_events(),
         )
 
         if self._sfreq is None:

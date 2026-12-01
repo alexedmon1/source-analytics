@@ -104,6 +104,11 @@ class ResultsSpec:
     effect: dict | None = None
     #: the analysis's role: exploratory (declared hypotheses, tested) or descriptive (no tests)
     role: str = "exploratory"
+    #: ``description`` in place of ANALYSIS_METADATA's, when a run can say more (its measures)
+    description: str | None = None
+    #: further ``design`` fields, beside n, groups and test_kinds (what was measured, where, on
+    #: which epochs)
+    design: dict | None = None
 
 
 def permutation_columns(unit: str, units: str, p_col: str, p_scope: str) -> tuple[tuple[str, dict], ...]:
@@ -328,6 +333,12 @@ def columns(cols: list[str], rows: list[dict[str, str]], table: SpecTable, spec:
         "group_a": {"Description": "the contrast's positively weighted group, higher when the "
                                   "estimate is positive (two-group contrasts)", "Standard": "group_a"},
         "group_b": {"Description": "the contrast's negatively weighted group", "Standard": "group_b"},
+        "n_electrodes": {"Description": "the electrodes the region has (electrode_categories in the "
+                                        "study config)"},
+        "n_electrodes_min": {"Description": "the fewest of the region's electrodes any subject's mean "
+                                            "was taken over: an electrode missing from a recording, or "
+                                            "skipped as bad data, is left out of that subject's mean; "
+                                            "below n_electrodes when that happened"},
         (table.measure_col or spec.measure_col): {
             "Description": "the module's name for the measure (measure gives the specification's)"},
         **{col: {"Description": desc, "Standard": "facet", "FacetName": name}
@@ -539,6 +550,11 @@ def write(analysis, record: dict | None, started: str) -> Any:
         logger.info("Results specification not written for %s: %s", analysis.name, INSTALL_HINT)
         return None
     try:
+        # A module may fill its spec in for the run (its measures, regions, epochs).
+        for_run = getattr(analysis, "results_spec", None)
+        spec = for_run() if callable(for_run) else spec
+        if spec is None:
+            return None
         return _write(analysis, spec, record or {}, started)
     except Exception as exc:  # noqa: BLE001 - a description must never fail a finished run
         logger.warning("Results specification not written for %s: %s", analysis.name, exc)
@@ -581,13 +597,13 @@ def _write(analysis, spec: ResultsSpec, record: dict, started: str) -> Any:
         "id": _analysis_id("eeg", atype, name, *(p for p in (paradigm, profile) if p)),
         "title": f"{meta.get('description', analysis.name)} ({paradigm})" if paradigm
         else meta.get("description", analysis.name),
-        "description": meta.get("about") or meta.get("description") or analysis.name,
+        "description": spec.description or meta.get("about") or meta.get("description") or analysis.name,
         "analysis_type": atype, "modality": "eeg", "domain": spec.domain,
         "measures": measures, "role": spec.role,
         "design": {"n": int(subjects.get("n") or 0) or max((int(r["n"]) for r in all_rows if r.get("n")),
                                                            default=0),
                    "groups": {g: int(n) for g, n in (subjects.get("groups") or {}).items()},
-                   "test_kinds": _test_kinds(all_rows)},
+                   "test_kinds": _test_kinds(all_rows), **(spec.design or {})},
         "inference": ({"method": spec.method, "correction": spec.correction}
                       if spec.correction and not fams else
                       {"method": spec.method,

@@ -77,6 +77,11 @@ class BaseAnalysis(ABC):
     # specification (Lumière; see results_spec.py). None = not described yet.
     RESULTS_SPEC = None
 
+    def results_spec(self):
+        """The results specification for this run: ``RESULTS_SPEC`` unless a module
+        fills it in from its config (results_spec.write calls this)."""
+        return self.RESULTS_SPEC
+
     def __init__(self, config: StudyConfig, output_dir: Path):
         self.config = config
         self.output_dir = output_dir
@@ -346,6 +351,22 @@ class BaseAnalysis(ABC):
         if n <= 0:  # -1 / 0 → auto: leave one core free
             n = max(1, (os.cpu_count() or 1) - 1)
         return max(1, n)
+
+    def _exclude_events(self) -> tuple[str, ...]:
+        """Event-name patterns whose epochs the electrode modules drop on load.
+
+        ``electrode.exclude_events`` (fnmatch patterns, e.g. ``["dummy*"]``) for
+        every electrode module that reads EEGLAB files; this analysis's own
+        section (``<analysis>: {exclude_events: [...]}``) wins when it has the
+        key, so ``[]`` there turns it off for one module. Default: none.
+        See ``io.electrode_loader`` for what an epoch's name is.
+        """
+        from ..io.electrode_loader import normalize_patterns
+
+        own = self.config.raw.get(self.name) or {}
+        if isinstance(own, dict) and "exclude_events" in own:
+            return normalize_patterns(own.get("exclude_events"))
+        return normalize_patterns((self.config.electrode or {}).get("exclude_events"))
 
     def _vertex_epoch_config(self) -> dict | None:
         """Merged epoch-sampling config for the vertex modules, or None if disabled.
