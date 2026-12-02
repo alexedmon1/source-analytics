@@ -54,6 +54,8 @@ parser$add_argument("--no-figures", action = "store_true", default = FALSE,
                     help = "Skip all figure generation (stats/tables only)")
 parser$add_argument("--hypothesis", default = NULL,
                     help = "Run only the named hypothesis(es) (comma-separated) from the design spec; default = all")
+parser$add_argument("--roi-categories", default = NULL,
+                    help = "Accepted for CLI parity with the ROI scripts; unused here")
 args <- parser$parse_args()
 
 data_dir <- args$data_dir
