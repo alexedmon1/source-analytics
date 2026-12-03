@@ -3,10 +3,12 @@
 So that any reader -- a study gallery, a manuscript script, Esprit -- can read a
 module's results without this package, a module that declares a
 :class:`ResultsSpec` describes its hypothesis tables in the shared format of
-Lumière (``docs/RESULTS_SPEC.md`` there, schema 0.4): one ``analysis.json``,
+Lumière (``docs/RESULTS_SPEC.md`` there, schema 0.5): one ``analysis.json``,
 a column dictionary per table (``<table>.json``), and the specification's fields
 added to this package's own ``provenance.json``, whose other fields stay as they
-are for source-lightbox.
+are for source-lightbox. An ROI analysis also gets its atlas's label image, a
+lookup of its parcels and the atlas's template in ``atlas/`` (:func:`atlas_maps`),
+from which Lumière draws its standard region figures.
 
 The folder is the module's published tables folder (``BaseAnalysis.tbl_dir``),
 adopted in place, as the specification allows for existing output trees.
@@ -454,6 +456,73 @@ def derived_from(localization: dict | None) -> list[dict]:
     return out
 
 
+#: Where an ROI analysis's atlas files go in its tables folder (Lumière's RESULTS_SPEC §3.8).
+ATLAS_DIR = "atlas"
+
+
+def _atlas_spec(atlas):
+    """An atlas name (or anything resolve_atlas takes) as its AtlasSpec."""
+    from .atlas.atlas_utils import resolve_atlas
+
+    return resolve_atlas(atlas_name=atlas) if isinstance(atlas, str) else resolve_atlas(atlas)
+
+
+def atlas_maps(folder: Path, atlas, elements: set[str]) -> list[dict]:
+    """The atlas's label image, a lookup of its parcels and its intensity template, copied into
+    ``folder/atlas/`` and listed as maps, so that Lumière draws its standard region figures (its
+    docs/MAPS_SPEC.md §1.4) from the elements tables: each parcel filled with its row's statistic,
+    corrected p and effect. The lookup names each parcel as the tables do, by ``name`` or by
+    ``abbreviation``, whichever more of ``elements`` match. The template is listed only on the
+    labels' grid. Empty, and logged, when the atlas cannot be resolved."""
+    import shutil
+
+    import nibabel as nib
+
+    from .atlas.atlas_utils import load_roi_mapping
+
+    try:
+        spec = _atlas_spec(atlas)
+        rois = load_roi_mapping(spec).get("rois") or {}
+        labels_img = nib.load(str(spec.labels))
+    except (ValueError, OSError) as exc:
+        logger.info("Results specification: atlas %s not resolved, so no labels map: %s", atlas, exc)
+        return []
+    rois = {int(k): v for k, v in rois.items() if str(k).isdigit() and int(k) > 0}
+    names = {key: [str(v.get(key) or "") for v in rois.values()] for key in ("name", "abbreviation")}
+    usable = [k for k in ("name", "abbreviation") if all(names[k]) and len(set(names[k])) == len(rois)]
+    if not rois or not usable:
+        logger.info("Results specification: atlas %s has no parcels named once each; no labels map", atlas)
+        return []
+    key = max(usable, key=lambda k: (len(elements & set(names[k])), k == "name"))
+    out = Path(folder) / ATLAS_DIR
+    out.mkdir(exist_ok=True)
+
+    def copy(src: Path, stem: str) -> str:
+        rel = f"{ATLAS_DIR}/{stem}{'.nii.gz' if str(src).endswith('.gz') else '.nii'}"
+        shutil.copyfile(src, Path(folder) / rel)
+        return rel
+
+    with open(out / "lookup.tsv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, delimiter="\t", lineterminator="\n")
+        writer.writerow(["index", "element", "name", "abbreviation"])
+        for idx in sorted(rois):
+            writer.writerow([idx, rois[idx][key], rois[idx].get("name", ""), rois[idx].get("abbreviation", "")])
+    name = getattr(spec, "name", None) or str(atlas)
+    maps = [{"path": copy(Path(spec.labels), "labels"), "kind": "labels", "space": name,
+             "description": f"the {name} atlas's parcels, one whole number each (lookup: index, element)",
+             "lookup": f"{ATLAS_DIR}/lookup.tsv"}]
+    for src in (spec.brain_mask, spec.brain_volume):
+        if src is None or not Path(src).is_file():
+            continue
+        img = nib.load(str(src))
+        if img.shape[:3] == labels_img.shape[:3] and \
+                nib.aff2axcodes(img.affine) == nib.aff2axcodes(labels_img.affine):
+            maps.append({"path": copy(Path(src), "background"), "kind": "background", "space": name,
+                         "description": f"intensity template of the {name} atlas, on its labels' grid"})
+            break
+    return maps
+
+
 def write(analysis, record: dict | None, started: str) -> Any:
     """Describe ``analysis``'s tables by the specification; the checker's report, or None.
 
@@ -544,6 +613,12 @@ def _write(analysis, spec: ResultsSpec, record: dict, started: str) -> Any:
         (analysis.config.raw.get("pipeline") or {}).get("atlas")
     if atlas and atype in ("roi", "vertex"):
         analysis_json["atlas"] = {"name": str(atlas)}
+    if atlas and atype == "roi":
+        elements = {r.get("spatial", "") for t, _p, _c, rows in prepared if t.role == "elements" and t.element
+                    for r in rows} - {""}
+        maps = atlas_maps(folder, str(atlas), elements)
+        if maps:
+            analysis_json["maps"] = maps
 
     core = record.get("source_analytics") or {}
     version, describe = str(core.get("version") or "unknown"), core.get("git_describe")

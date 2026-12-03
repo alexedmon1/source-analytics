@@ -4,6 +4,12 @@
 
 ### Added
 
+- **The atlas beside an ROI module's tables, for Lumière's region figures.** With the `results` extra, an ROI
+  module's `analysis.json` (now results specification 0.5, Lumière ac063c5) lists the atlas's label image, a
+  `lookup.tsv` of its parcels and the atlas's template, copied into `atlas/` in the tables folder. The lookup spells
+  each parcel as the hypothesis tables do (name or abbreviation, whichever they use). Lumière's gallery draws from
+  them its standard statistic, significance and effect figures, one parcel per row value; region-category tables
+  are not drawn on the parcels. An atlas that cannot be resolved lists no maps and is logged.
 - **source-localization's run records are read** (D10 plan step 1b). The pooling check now also compares the
   inverse's regularisation (`inverse.snr` / `lambda2`), the BEM mesh's vertices, the analytic sphere's electrode
   placement and electrode centring, the inverse standardisation (`step5_inverse_standardisation.json`), and for

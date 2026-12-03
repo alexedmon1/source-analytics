@@ -682,3 +682,67 @@ def test_derived_from_splits_a_cohort_and_says_nothing_without_manifests():
     assert older == [{"Name": "source-localization", "Version": "0.5.1", "Stage": "source localization"}]
     assert rs.derived_from({"n_with_manifest": 0, "n_unrecorded": 5}) == []
     assert rs.derived_from(None) == []
+
+
+# -- the atlas's label image, for Lumière's region figures (its MAPS_SPEC §1.4) ---------------
+
+def _atlas(tmp_path, *, background_shape=(6, 5, 4)):
+    """An invented two-parcel atlas: V1 (1) and M1 (2), named and abbreviated."""
+    import nibabel as nib
+    import numpy as np
+
+    from source_analytics.atlas.atlas_utils import AtlasSpec
+
+    d = tmp_path / "atlas_src"
+    d.mkdir()
+    labels = np.zeros((6, 5, 4), np.int16)
+    labels[:3, 1:4, 1:3], labels[3:, 1:4, 1:3] = 1, 2
+    nib.save(nib.Nifti1Image(labels, np.eye(4)), str(d / "labels.nii.gz"))
+    nib.save(nib.Nifti1Image(np.ones(background_shape, np.float32), np.eye(4)), str(d / "brain.nii.gz"))
+    (d / "roi_mapping.json").write_text(json.dumps({"rois": {
+        "0": {"name": "Background", "abbreviation": "BG"},
+        "1": {"name": "V1", "abbreviation": "A01"}, "2": {"name": "M1", "abbreviation": "A02"}}}))
+    return AtlasSpec(name="demo26", labels=d / "labels.nii.gz", roi_mapping=d / "roi_mapping.json",
+                     brain_mask=d / "brain.nii.gz")
+
+
+def test_an_roi_analysis_lists_its_atlas_labels_for_the_region_figures(module, tmp_path, monkeypatch):
+    pytest.importorskip("lumiere")
+    from lumiere import check
+    from lumiere.maps import plan
+
+    monkeypatch.setattr(rs, "_atlas_spec", lambda atlas: _atlas(tmp_path))
+    rep = rs.write(module, dict(RECORD), "2026-12-02T12:00:00+00:00")
+    assert rep is not None and rep.ok and not rep.warnings, (rep.errors, rep.warnings)
+    a = json.loads((module.tbl_dir / "analysis.json").read_text())
+    assert a["spec_version"] == "0.5.0"
+    assert [(m["kind"], m["path"]) for m in a["maps"]] == [("labels", "atlas/labels.nii.gz"),
+                                                           ("background", "atlas/background.nii.gz")]
+    assert a["maps"][0]["lookup"] == "atlas/lookup.tsv"
+    lookup = (module.tbl_dir / "atlas" / "lookup.tsv").read_text().splitlines()
+    assert lookup == ["index\telement\tname\tabbreviation", "1\tV1\tV1\tA01", "2\tM1\tM1\tA02"]
+    (again,) = check(module.tbl_dir)
+    assert again.ok and not again.warnings, again.warnings
+    # Lumière plans its region figures from the per-ROI table (the omnibus and equivalence rows aside)
+    panels = plan(module.tbl_dir).panels
+    assert {(p.measure, p.regions.table) for p in panels} == {
+        ("aperiodic_exponent", "roi_aperiodic_hypotheses.csv"), ("aperiodic_offset", "roi_aperiodic_hypotheses.csv")}
+    assert all([r.contrast for r in p.rows] == ["disease_effect"] for p in panels)
+
+
+def test_the_lookup_spells_parcels_as_the_tables_do_and_the_template_must_share_the_grid(tmp_path, monkeypatch):
+    monkeypatch.setattr(rs, "_atlas_spec", lambda atlas: _atlas(tmp_path, background_shape=(6, 5, 3)))
+    folder = tmp_path / "out"
+    folder.mkdir()
+    maps = rs.atlas_maps(folder, "demo26", {"A01", "A02"})
+    assert [m["kind"] for m in maps] == ["labels"]                     # the template is on another grid
+    assert (folder / "atlas" / "lookup.tsv").read_text().splitlines()[1] == "1\tA01\tV1\tA01"
+
+
+def test_an_atlas_that_cannot_be_resolved_lists_no_maps(tmp_path, monkeypatch):
+    def unresolved(atlas):
+        raise ValueError("not registered")
+
+    monkeypatch.setattr(rs, "_atlas_spec", unresolved)
+    assert rs.atlas_maps(tmp_path, "nowhere", {"V1"}) == []
+    assert not (tmp_path / "atlas").exists()

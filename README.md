@@ -763,6 +763,7 @@ inside the analysis working directory.
     <analysis>_subnetwork_edges.csv  # roi_nbs only: per-edge membership of each NBS component
     provenance.json            # what produced these tables (see below)
     analysis.json, <table>.json  # with the `results` extra, for modules that opt in (below)
+    atlas/                     # ROI modules, with the extra: labels, lookup.tsv, background (below)
     …                          # any module-specific diagnostic tables
 <results>/[<profile>/]figures/<paradigm>/<analysis>/
     *.png                      # ggplot2 / glass-brain / matplotlib figures (figures step only)
@@ -814,8 +815,12 @@ dictionary `<table>.json` beside each hypothesis table, and the specification's
 fields added to `provenance.json`. Any reader can then use the tables without this
 package, and `lumiere check <tables dir>` checks them. In those tables R's
 `NA` becomes an empty cell and a `measure` column gives the vocabulary's name for
-`dv` (`aperiodic_exponent`). Without the extra nothing is written and nothing else
-changes. The writer is `results_spec.py`.
+`dv` (`aperiodic_exponent`). An ROI module's folder also gets its atlas in `atlas/`:
+the label image, `lookup.tsv` (each parcel's index and its name as the tables spell
+it) and the atlas's template, listed as maps, from which the Lumière gallery draws
+its standard region figures (each parcel coloured by its row's statistic, corrected p
+and effect size, the passing ones outlined). Without the extra nothing is written and
+nothing else changes. The writer is `results_spec.py`.
 
 > Figures are **render-on-demand** — they are not auto-regenerated when data
 > changes. Re-run the `figures` step (or `source-analytics figure …`) before
