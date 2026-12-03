@@ -129,6 +129,10 @@ def test_the_tables_are_described_and_conform(module):
     assert p["generated_by"][0] == {"Name": "source-analytics", "Version": "0.8.2",
                                     "Description": "git v0.8.2-3-gabc"}
 
+    # the statistic varies by row (t, F, the TOST t) and stat_type names it (spec 0.5.1)
+    d = json.loads((module.tbl_dir / "roi_aperiodic_global_hypotheses.json").read_text())
+    assert d["stat"]["StatName"] == "per_row" and d["stat_type"]["Standard"] == "stat_name"
+
     # R's NA is the specification's empty cell; measures get their vocabulary names
     with open(module.tbl_dir / "roi_aperiodic_global_hypotheses.csv") as fh:
         rows = list(csv.DictReader(fh))
@@ -715,7 +719,7 @@ def test_an_roi_analysis_lists_its_atlas_labels_for_the_region_figures(module, t
     rep = rs.write(module, dict(RECORD), "2026-12-02T12:00:00+00:00")
     assert rep is not None and rep.ok and not rep.warnings, (rep.errors, rep.warnings)
     a = json.loads((module.tbl_dir / "analysis.json").read_text())
-    assert a["spec_version"] == "0.5.0"
+    assert a["spec_version"] == "0.5.1"
     assert [(m["kind"], m["path"]) for m in a["maps"]] == [("labels", "atlas/labels.nii.gz"),
                                                            ("background", "atlas/background.nii.gz")]
     assert a["maps"][0]["lookup"] == "atlas/lookup.tsv"
@@ -728,6 +732,8 @@ def test_an_roi_analysis_lists_its_atlas_labels_for_the_region_figures(module, t
     assert {(p.measure, p.regions.table) for p in panels} == {
         ("aperiodic_exponent", "roi_aperiodic_hypotheses.csv"), ("aperiodic_offset", "roi_aperiodic_hypotheses.csv")}
     assert all([r.contrast for r in p.rows] == ["disease_effect"] for p in panels)
+    # each row's statistic is named (stat_type), so the figures say t and give its df
+    assert {(p.stat_name, p.df) for p in panels} == {("t", 18.0)}
 
 
 def test_the_lookup_spells_parcels_as_the_tables_do_and_the_template_must_share_the_grid(tmp_path, monkeypatch):

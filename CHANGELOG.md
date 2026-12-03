@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Each row's statistic is named, for Lumière's region figures** (results specification 0.5.1, Lumière adc6788).
+  A hypothesis table's `stat` (and a permutation table's `peak_stat`) is t on some rows and F on others; its column
+  dictionary now says `StatName: per_row`, and `stat_type` is the standard `stat_name` column that names it. Before,
+  the dictionary said so only in words, so Lumière drew t and F rows unnamed on one scale; now it draws them as
+  separate figures, each named, and a t figure gives its df.
 - **The atlas beside an ROI module's tables, for Lumière's region figures.** With the `results` extra, an ROI
   module's `analysis.json` (now results specification 0.5, Lumière ac063c5) lists the atlas's label image, a
   `lookup.tsv` of its parcels and the atlas's template, copied into `atlas/` in the tables folder. The lookup spells
