@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from source_analytics.analyses.base import BaseAnalysis, _compute_subject_worker
+from source_analytics.analyses.base import BaseAnalysis, _compute_subject_worker, _threads_per_worker
 
 
 class _Subj:
@@ -84,3 +84,25 @@ def test_resolve_jobs_auto_and_config():
     assert a._resolve_jobs(2) == 2          # CLI wins over config
     assert a._resolve_jobs(-1) >= 1         # auto (all-but-one core)
     assert a._resolve_jobs(0) >= 1          # auto (all-but-one core)
+
+
+class _EnvAnalysis(_ToyAnalysis):
+    """Reports the thread cap each worker process sees."""
+
+    def _compute_subject(self, subject):
+        import os
+        return {"uid": subject.subject_id, "value": os.environ.get("OMP_NUM_THREADS")}
+
+
+def test_threads_per_worker_never_below_one():
+    assert _threads_per_worker(1) >= 1
+    assert _threads_per_worker(10_000) == 1
+    assert _threads_per_worker(0) >= 1
+
+
+def test_parallel_workers_are_thread_capped():
+    a = _EnvAnalysis()
+    subjects = [_Subj(str(i), "KO") for i in range(1, 5)]
+    a._process_subjects_parallel(subjects, n_jobs=2)
+    assert set(a.results.values()) == {str(_threads_per_worker(2))}
+

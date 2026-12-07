@@ -34,11 +34,12 @@ scripts/run_study.sh study.yaml                             # whole study, depen
 
 ```
 src/source_analytics/
-  cli.py            run / validate / list / figure / init
+  cli.py            run / validate / list / figure / init / bayes / benchmark / posthoc
   core.py           ANALYSIS_REGISTRY (+ deprecated aliases), ANALYSIS_METADATA, StudyAnalyzer
   config.py         StudyConfig, DesignSpec (design:/hypotheses:), profiles, paradigm scoping
   analyses/         one module per analysis, all subclass analyses/base.BaseAnalysis
   hypothesis/       Python adapters (tabular / permutation / edge) for declared hypotheses
+  posthoc/          post-hoc tests on existing results, declared under posthoc: (WPET; docs/methods/WPET.md)
   spectral/, stats/, io/, viz/, atlas/
 R/                  <module>_analysis.R scripts, hypothesis.R (emmeans adapter), stats_utils.R
 scripts/run_study.sh

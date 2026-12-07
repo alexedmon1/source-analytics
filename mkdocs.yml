@@ -45,6 +45,7 @@ nav:
       - Benchmark scoring: methods/BENCHMARK.md
   - Guides:
       - Bayesian engine user guide: guides/BAYES_USER_GUIDE.md
+      - Within-parcel exclusion test: methods/WPET.md
   - Pending changes:
       - Vertex split + source naming: plans/SOURCE_NAMING_AND_VERTEX_PLAN.md
       - "Coverage: frequentist and Bayesian per outcome": plans/BAYES_COVERAGE.md

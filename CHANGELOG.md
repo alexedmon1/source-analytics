@@ -4,6 +4,12 @@
 
 ### Added
 
+- **`source-analytics posthoc wpet`: the within-parcel exclusion test** (`posthoc/`, `docs/methods/WPET.md`). Tests whether
+  an electrode field is consistent with one structure alone inside a parcel, against named others, using
+  source-localization's head-model export. It can exclude a structure and cannot name one. Declared in the study YAML's
+  `posthoc.wpet` block; writes `tables/<paradigm>/wpet/`. KO-WT difference fields are refused. Reads head-model export
+  version 2 (source-localization 0.9.0 and later: leadfields solved outermost first after the BEM-order fix) and
+  refuses version 1, whose leadfields come from the misordered BEM; re-export those.
 - **Each row's statistic is named, for Lumière's region figures** (results specification 0.5.1, Lumière adc6788).
   A hypothesis table's `stat` (and a permutation table's `peak_stat`) is t on some rows and F on others; its column
   dictionary now says `StatName: per_row`, and `stat_type` is the standard `stat_name` column that names it. Before,

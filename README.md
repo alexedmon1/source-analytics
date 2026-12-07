@@ -515,7 +515,7 @@ The per-analysis block is merged into `config.raw[<analysis>]` by
 
 ## The CLI
 
-Everything runs through one entry point with five subcommands.
+Everything runs through one entry point. The main subcommands:
 
 | Subcommand | Purpose |
 |---|---|
@@ -524,6 +524,7 @@ Everything runs through one entry point with five subcommands.
 | `list` | what this install can run. Analyses by default (+ selectable dims; paradigm-aware with `--study`); `--atlases` the registered parcellations with parcel counts and coverage; `--plugins` installed plugins and the analyses that left core; `--all` everything |
 | `figure` | regenerate on-demand summary figures from existing tables |
 | `init` | scaffold a study config from a reconstruction directory |
+| `posthoc wpet` | within-parcel exclusion test on an existing electrode field: can it be structure X alone? ([method](docs/methods/WPET.md)) |
 
 ### `run`
 
@@ -1035,6 +1036,7 @@ report.
 | [`docs/guides/BAYES_USER_GUIDE.md`](docs/guides/BAYES_USER_GUIDE.md) | **user guide** to the Bayesian engine: install, declare, gate, fit, read the report, long runs, worked examples (FORGE exponent; a field readout) |
 | [`docs/methods/BAYES_CATALOGUE.md`](docs/methods/BAYES_CATALOGUE.md) | **catalogue** of the engine's models, priors and decision rules, each with an id, a version and its values (generated, test-checked against the R code) |
 | [`docs/methods/BENCHMARK.md`](docs/methods/BENCHMARK.md) | running methods on simulated studies and scoring them against known truth (`benchmark run`, `claims`, `probs`, `score`, `location`, with the gain over each study's no-difference twin) |
+| [`docs/methods/WPET.md`](docs/methods/WPET.md) | the within-parcel exclusion test: inputs, statistics, wording, why difference fields are refused |
 | [`CHANGELOG.md`](CHANGELOG.md) | version history |
 | [`docs/archive/`](docs/archive/README.md) | completed/superseded planning docs — **not current** |
 
