@@ -40,7 +40,7 @@ def _export(path, offset=(0.0, 0.0, 0.0), n_models=9):
     parcel = np.where(pos[:, 2] == 0.0, 7, 8)
     ccf[(parcel == 8)] = 40
     G = np.stack([_leadfield(pos, el + np.asarray(offset) + (0 if k == 0 else rng.normal(0, 0.1, 3))) for k in range(n_models)])
-    meta = dict(export_version=1, source_localization_version="test", atlas="allen26", spacing_mm=0.5, channel_names=CH,
+    meta = dict(export_version=2, source_localization_version="test", atlas="allen26", spacing_mm=0.5, channel_names=CH,
                 offset_mm=list(offset), frame="atlas-space mm", geometry_signature="test",
                 parcel_names={"7": "Tectum", "8": "Other"}, ccf_ontology=ONTOLOGY)
     np.savez(path, leadfields=G, truth_leadfields=G[:2], positions_mm=pos, electrode_pos_mm=el, parcel_label=parcel,

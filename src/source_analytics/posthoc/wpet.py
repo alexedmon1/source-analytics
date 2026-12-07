@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-EXPORT_VERSION = 1
+EXPORT_VERSION = 2   # source-localization's head-ensemble export: 2 = leadfields solved outermost first (BEM-order fix, 44f3a69); 1 is refused
 _BATCH = 256
 _CONFIDENCE = (0.025, 0.975)
 
@@ -46,6 +46,9 @@ def load_head_models(path: Path) -> HeadModels:
         meta = json.loads(str(z["meta_json"]))
         if meta["export_version"] > EXPORT_VERSION:
             raise ValueError(f"{path} has export version {meta['export_version']}; this code reads {EXPORT_VERSION}")
+        if meta["export_version"] < 2:
+            raise ValueError(f"{path} has export version {meta['export_version']}: its leadfields predate the BEM-order fix "
+                             f"(source-localization b5de19f); re-export it")
         G = z["leadfields"]
         return HeadModels(Path(path), G - G.mean(2, keepdims=True), z["positions_mm"], z["parcel_label"], z["ccf_id"], meta)
 
