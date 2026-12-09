@@ -694,6 +694,10 @@ class BaseAnalysis(ABC):
         except Exception as exc:  # noqa: BLE001 - never fail a finished run
             logger.warning("Could not assemble provenance for %s: %s", self.name, exc)
             return None
+        try:
+            record.update(self._provenance_extra())
+        except Exception as exc:  # noqa: BLE001 - never fail a finished run
+            logger.warning("Could not add %s's own provenance fields: %s", self.name, exc)
         path = write_provenance(self.tbl_dir, record)
         if path is not None:
             logger.info("Provenance: %s", path)
@@ -764,6 +768,31 @@ class BaseAnalysis(ABC):
         from ..core import ANALYSIS_METADATA
 
         return ANALYSIS_METADATA.get(self.name, {}).get("level") == "roi"
+
+    def _check_subject_inputs(self, subjects: list[SubjectInfo]) -> None:
+        """A module's own check of its subjects' inputs, before any is processed. None by default."""
+
+    def _summary_notes(self) -> list[tuple[str, str]]:
+        """(heading, text) sections a module adds to its ANALYSIS_SUMMARY.md after the summary step."""
+        return []
+
+    def _provenance_extra(self) -> dict:
+        """Top-level fields a module adds to its provenance record. None by default."""
+        return {}
+
+    def _append_summary_notes(self) -> None:
+        """Add :meth:`_summary_notes` to ANALYSIS_SUMMARY.md, each once. Never fails the run."""
+        path = self.output_dir / "ANALYSIS_SUMMARY.md"
+        try:
+            notes = self._summary_notes()
+            if not notes or not path.exists():
+                return
+            text = path.read_text()
+            added = [f"{heading}\n\n{body}" for heading, body in notes if heading not in text]
+            if added:
+                path.write_text(text.rstrip("\n") + "\n\n" + "\n\n".join(added) + "\n")
+        except Exception as exc:  # noqa: BLE001 - a note must not fail a finished run
+            logger.warning("Could not add %s's notes to %s: %s", self.name, path, exc)
 
     _LEAKAGE_HEADING = "## Caveat: spatial leakage between regions"
 
@@ -902,6 +931,7 @@ class BaseAnalysis(ABC):
         started = datetime.now(timezone.utc).isoformat(timespec="seconds")
         manifests = self._check_cohort_homogeneous(subjects)
         self._check_parcel_coverage(subjects)
+        self._check_subject_inputs(subjects)
         if select:
             self._selection = select
         if steps is None:
@@ -955,6 +985,7 @@ class BaseAnalysis(ABC):
         if _should_run("summary"):
             logger.info("Step 6/6: Summary")
             self.summary()
+            self._append_summary_notes()
             self._append_region_caveat(manifests)
         else:
             logger.info("Step 6/6: Summary — skipped")

@@ -236,12 +236,30 @@ What it looks for depends on the level:
 
 | File | Format | Contents |
 |------|--------|----------|
-| `step6_roi_timeseries_magnitude.pkl` | pickle | `Dict[str, ndarray]` — ROI timeseries, **unsigned** (PSD/aperiodic) |
-| `step6_roi_timeseries_signed.pkl` | pickle | `Dict[str, ndarray]` — ROI timeseries, **signed** (connectivity/PAC/directed need phase) |
-| `roi_timeseries_magnitude.set` | EEGLAB | same data + metadata (sfreq) |
+| `step6_roi_timeseries_signed.pkl` | pickle | `Dict[str, ndarray]` — ROI timeseries, **signed**; what every ROI module reads (connectivity, PAC and directed need the phase) |
+| `step6_roi_timeseries_vector.pkl` | pickle | `Dict[str, ndarray (n_components, n_times)]` — each parcel's x, y and z component series (fixed sampling from source-localization 0.9.14; Monte Carlo with free sources from 0.9.2). `roi_psd` and `roi_aperiodic` take their spectra from it (below) |
+| `step6_roi_timeseries_magnitude.pkl` | pickle | `Dict[str, ndarray]` — ROI timeseries, **unsigned**; read only by the legacy `signed=False` path |
+| `roi_timeseries_signed.set` / `roi_timeseries_magnitude.set` | EEGLAB | same data + metadata (sfreq) |
 
 A run with no `step6_*` files falls back to extracting the parcel series on the
 fly from `step5_stc_*.pkl` + `step3_source_coords_mm.npy` using the atlas.
+
+**Band power from summed component power** (`roi_psd`, `roi_aperiodic`). From
+source-localization 0.9.14 (its decision D6) a free-orientation source's signed series
+is its projection on one fixed direction, the source's leadfield direction, so a source
+pointing the other way is not in it. Where the run wrote the component file, these two
+modules take the power spectrum of each of a parcel's components and sum them, as
+source-localization's `study analyze` does: it is linear in source power and depends on
+no direction. A parcel with one component (fixed orientation, a one-direction Monte
+Carlo parcel) keeps its signed series. The components are cut at the same random epochs
+as every other series, so a run without the file gives the numbers it gave before.
+`data/band_power_series.csv` records, per subject, what its spectra came from
+(`components`, `components where available` or `signed`), and `ANALYSIS_SUMMARY.md`,
+`provenance.json` and `analysis.json` say it too. A study in which some subjects' runs
+wrote the file and others' did not is refused. `band_power_series: signed` in the
+study file reads the signed series for every subject, which reproduces results from
+before this change (and from before 0.9.14). Summed component power does not remove
+leakage between parcels (below).
 
 **Run provenance** (every level):
 
@@ -250,7 +268,7 @@ fly from `step5_stc_*.pkl` + `step3_source_coords_mm.npy` using the atlas.
 | `config_resolved.yaml` | YAML | The fully resolved source-localization config, written from 0.4.2 on: atlas, head model, source space, inverse method, orientation, sampling mode. Read via `io.run_manifest.read_run_manifest`; absent for older runs, which read as *unknown*, never as fixed |
 | `monte_carlo_report.json` | JSON | Monte Carlo runs only. Per parcel: SNR `gain` over a single draw, `coverage`, and `collinear_with` |
 | `field_run.json` | JSON | Field runs only (source-localization's field mode): the field template's name, version and sha256, the projection's catalogue id and version. Takes precedence over `config_resolved.yaml`; the run reads as `readout_mode: field` |
-| `step5_inverse_standardisation.json` | JSON | 0.9.1 on: how free-orientation sources were standardised (`per-source-v1`, or the legacy per-component tag; for eLORETA `eloreta_weights`). Read as correct / faulty / not affected / unknown |
+| `step5_inverse_standardisation.json` | JSON | 0.9.1 on: how free-orientation sources were standardised (`per-source-v1`, or the legacy per-component tag; for eLORETA `eloreta_weights`). Read as correct / faulty / not affected / unknown. From 0.9.14 also `signed_orientation` (`leadfield` or `per_epoch_variance`), compared by the pooling check |
 | `step6_mc_directions.json` | JSON | Monte Carlo runs, 0.9.2 on: whether the pool's free sources kept three directions or were collapsed to one, and from 0.9.13 the magnitude readout (`magnitude_readout`) |
 | `step6_roi_coverage.json` | JSON | 0.9.11 on: the parcels the run has no sources in (`parcels_without_sources`); they are left out of its outputs, not zero-filled |
 
@@ -263,13 +281,15 @@ rather than guessed at. What is compared (`io.run_manifest.COHORT_FIELDS`, also
 preset name: atlas, head model, source space, sampling, inverse method and
 orientation; the inverse's regularisation (`lambda2`, or `1/snr²`); the BEM mesh's
 vertices per surface; the analytic sphere's electrode placement; whether a sphere is
-centred under the electrodes; the inverse standardisation; and for Monte Carlo runs
-the draws, the directions and the magnitude readout. A setting a run's record leaves
+centred under the electrodes; the inverse standardisation; for free-orientation
+fixed-sampling runs the signed series' orientation (`inverse.signed_orientation`,
+0.9.14); and for Monte Carlo runs the draws, the directions and the magnitude readout. A setting a run's record leaves
 out is read as the only value its release had, as source-localization's own
 `study/run_status.py` does: `inverse.snr` 3 before 0.9.12 and 1 from it (by the
 record's `source_localization_version`), 642 mesh vertices and raw analytic-sphere
-electrodes before 0.9.12, a brain-centred sphere, and the Monte Carlo readout of
-0.9.2-0.9.12 (`vector_mean`). So a study mixing 0.9.11 and 0.9.12 runs is refused,
+electrodes before 0.9.12, a brain-centred sphere, the Monte Carlo readout of
+0.9.2-0.9.12 (`vector_mean`), and the per-epoch-variance signed series before 0.9.14
+(`per_epoch_variance`). So a study mixing 0.9.11 and 0.9.12 runs is refused,
 naming `inverse.snr` and the mesh, unless the newer runs were made with the older
 settings. The refusal lists the subjects on each side; re-localize the odd ones out
 or split the study.
@@ -491,6 +511,7 @@ paradigms:
 | `electrode.exclude_events` (or `<analysis>.exclude_events`) | electrode modules | fnmatch patterns on epoch event names; matching epochs are dropped on load (default none; see "Input") |
 | `electrode_categories` | `electrode_psd`, `electrode_aperiodic`, `electrode_evoked` (R region tier; `electrode_evoked` also its region hypothesis table), `electrode_connectivity` (cluster regions) | region → electrodes |
 | `drop_parcels` | region-level modules (Python + R) | parcels left out of the whole study, e.g. one some subject's run has no sources in (see "Run provenance"); removed from `roi_categories` and profiles' ROIs |
+| `band_power_series` | `roi_psd`, `roi_aperiodic` | `component_sum` (default): spectra from the summed component powers where the run wrote `step6_roi_timeseries_vector.pkl`; `signed`: the signed series for every subject, as before source-localization 0.9.14 (see "Input") |
 | `<analysis>.r_timeout_sec` | R-backed analyses | wall-clock limit for that module's R statistics step; unset = no limit. A step that fails or times out fails the run (exit 1); a paradigm-wide run finishes its other modules first |
 | `epoch_sampling` | spectral/connectivity, all levels | random-epoch resampling (`n_bootstrap: 0` = full timeseries). Precedence: global → `<paradigm>.epoch_sampling` → per-analysis block |
 | `jobs` | `run --jobs` default | worker count when `--jobs` is not given |
@@ -601,7 +622,7 @@ directed families is tracked, equation-checked, in
 
 | Analysis | Level | Computes | Reference |
 |---|---|---|---|
-| `roi_psd`, `electrode_psd` | ROI, elec | band power (Welch PSD). CSV columns: `absolute` = mean power density in dB/Hz, `relative` = fraction of total; optional `delta_ref` under a profile. There is no separate `dB` column | Welch 1967 |
+| `roi_psd`, `electrode_psd` | ROI, elec | band power (Welch PSD; for `roi_psd`, the summed x/y/z component power where the run wrote it). CSV columns: `absolute` = mean power density in dB/Hz, `relative` = fraction of total; optional `delta_ref` under a profile. There is no separate `dB` column | Welch 1967 |
 | `roi_aperiodic`, `electrode_aperiodic` | ROI, elec | 1/f aperiodic (offset, exponent) + oscillatory peaks; default fit window **12–45 Hz** | Donoghue 2020 (specparam) |
 | `roi_signature` | ROI | per-parcel neural signature: multi-model decoding on band power, permutation p | — |
 
@@ -922,7 +943,7 @@ recorded in each subject's `config_resolved.yaml`:
 }
 ```
 
-Three things worth noting:
+Four things worth noting:
 
 - **`parcel_caveats` outlives the log.** A Monte Carlo run flags parcels it
   rarely sampled and parcels it cannot separate from a neighbour. Those warnings
@@ -932,6 +953,10 @@ Three things worth noting:
   which left no manifest. They are counted, never guessed at — a record that
   quietly claimed settings for them would be worse than one that says how many
   are unaccounted for.
+- **`band_power_series`** (`roi_psd`, `roi_aperiodic`): the study's setting and how many
+  subjects' spectra came from each series, e.g.
+  `{"setting": "component_sum", "from": {"components": 12}}` (see "Input: the
+  source-localization handoff").
 - **Writing it cannot fail a run.** It is a record *about* a run, written last,
   and both assembling and writing it swallow errors. Nothing downstream requires
   the file to exist; `provenance.read_provenance(tbl_dir)` returns `None` when it

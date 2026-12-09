@@ -39,6 +39,7 @@ MC_REPORT_FILE = "monte_carlo_report.json"
 # this package does not depend on source-localization.
 STANDARDISATION_FILE = "step5_inverse_standardisation.json"   # 0.9.1
 DIRECTIONS_FILE = "step6_mc_directions.json"                  # 0.9.2; magnitude_readout from 0.9.13
+COMPONENT_FILE = "step6_roi_timeseries_vector.pkl"            # x/y/z per parcel: Monte Carlo 0.9.2, fixed 0.9.14
 ROI_COVERAGE_FILE = "step6_roi_coverage.json"                 # 0.9.11
 STANDARDISATION_TAG, LEGACY_STANDARDISATION_TAG = "per-source-v1", "per-component-legacy"
 DIRECTIONS_TAG, LEGACY_DIRECTIONS_TAG = "three-direction-block-v1", "dominant-direction-legacy"
@@ -59,6 +60,9 @@ REGION_LEAKAGE_CAVEAT = (
 SNR_DEFAULT_BEFORE_0912, SNR_DEFAULT_FROM_0912 = 3.0, 1.0
 #: BEM vertices per surface for a numerical head model whose record predates the setting (0.9.12).
 BEM_MESH_BEFORE_0912 = 642
+#: inverse.signed_orientation of a free-orientation fixed-sampling run whose records predate the setting (0.9.14,
+#: source-localization decision D6): the component with the largest variance in each epoch.
+SIGNED_ORIENTATION_BEFORE_0914 = "per_epoch_variance"
 
 #: ``|cos|`` at or above which source-localization calls two parcels
 #: near-collinear. Mirrors ``source_space/realizations.py``.
@@ -89,7 +93,7 @@ class RunManifest:
     readout_mode: str = "source"
     template: str | None = None              # field runs: "<name> v<version> <sha256>"
     projection: str | None = None            # field runs: "<catalogue id> v<version>"
-    # What the numbers depend on beyond the geometry and the method (source-localization 0.9.1-0.9.13). A
+    # What the numbers depend on beyond the geometry and the method (source-localization 0.9.1-0.9.14). A
     # record absent from an older run is read as the only value that release had; None where the setting does
     # not apply (a field run, the analytic sphere's mesh) or cannot be told (no version to date the run by).
     regularisation: str | None = None        # "snr 1 (lambda2 1)": lambda2 or 1/snr**2
@@ -99,6 +103,7 @@ class RunManifest:
     inverse_standardisation: str | None = None  # correct / faulty / not affected / unknown
     mc_directions: str | None = None         # Monte Carlo: three / dominant / none / unknown
     mc_readout: str | None = None            # Monte Carlo: mean_of_norms / vector_mean / none / unknown
+    signed_orientation: str | None = None    # free-orientation fixed sampling: leadfield / per_epoch_variance
 
     @property
     def mc_draws(self) -> tuple | None:
@@ -169,6 +174,7 @@ COHORT_FIELDS = (
     ("mc_draws", "Monte Carlo (sources per draw, draws)"),
     ("mc_directions", "Monte Carlo directions (step6_mc_directions.json)"),
     ("mc_readout", "Monte Carlo magnitude readout (source_space.monte_carlo.readout)"),
+    ("signed_orientation", "signed series orientation (inverse.signed_orientation)"),
 )
 
 
@@ -278,6 +284,26 @@ def _mc_directions_and_readout(data_dir: Path, cfg: dict) -> tuple[str | None, s
     return "dominant", "none"
 
 
+def _signed_orientation(data_dir: Path, cfg: dict) -> str | None:
+    """How a free-orientation fixed-sampling run formed each source's signed series (source-localization 0.9.14,
+    D6), as its ``signed_orientation_status`` decides it: the standardisation record, else the configuration, a
+    run whose records predate the setting counting as ``per_epoch_variance`` (source-localization labels it
+    "per_epoch_variance (pre-0.9.14)"; the numbers are the same). None where there is no choice to make: Monte
+    Carlo sampling, the beamformers, and one-component (fixed-orientation) sources. A record's own value is used
+    as written."""
+    rec = _read_json(data_dir / STANDARDISATION_FILE)
+    if rec is not None and rec.get("signed_orientation"):
+        value = str(rec["signed_orientation"])
+        return None if value.startswith("n/a") else value
+    sampling = (cfg.get("source_space") or {}).get("source_sampling") or "fixed"
+    inv = cfg.get("inverse") or {}
+    if sampling != "fixed" or str(inv.get("method", "sLORETA")).upper() in ("LCMV", "DICS"):
+        return None
+    if _orientation(cfg) == "fixed" or (rec is not None and rec.get("orientation") == "fixed"):
+        return None
+    return str(inv.get("signed_orientation") or SIGNED_ORIENTATION_BEFORE_0914)
+
+
 def read_field_run(data_dir: str | Path) -> RunManifest | None:
     """Read ``<data_dir>/field_run.json`` (source-localization's field mode), or None if absent or unreadable."""
     path = Path(data_dir) / FIELD_RUN_FILE
@@ -355,6 +381,7 @@ def read_run_manifest(data_dir: str | Path) -> RunManifest | None:
         inverse_standardisation=_inverse_standardisation(path.parent, cfg),
         mc_directions=directions,
         mc_readout=readout,
+        signed_orientation=_signed_orientation(path.parent, cfg),
     )
 
 

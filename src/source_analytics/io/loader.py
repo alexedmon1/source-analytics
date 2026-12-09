@@ -12,6 +12,7 @@ import numpy as np
 from scipy.io import loadmat
 
 from .run_manifest import (
+    COMPONENT_FILE,
     RunManifest,
     parcel_caveats,
     read_monte_carlo_report,
@@ -86,6 +87,32 @@ class SubjectLoader:
             f"No ROI timeseries file found in {self.data_dir} "
             f"(tried step6_roi_timeseries_{suffix}.pkl, step6_roi_timeseries.pkl)"
         )
+
+    def load_component_series(self, rois: Sequence[str] | None = None) -> dict[str, np.ndarray]:
+        """Each parcel's x, y and z component series (``step6_roi_timeseries_vector.pkl``).
+
+        Written by source-localization's fixed-sampling runs from 0.9.14 (decision D6) and by its
+        Monte Carlo runs with free sources from 0.9.2. Returns ``{parcel: (n_components, n_times)}``
+        for parcels with more than one component, in the same epoch-major layout as the signed
+        series; a parcel with one component (fixed orientation, a one-direction Monte Carlo parcel)
+        is left out, as source-localization's ``study analyze`` leaves it out. ``{}`` when the run
+        wrote no component file. ``rois`` restricts the result to those parcels (absent ones are
+        skipped: the caller falls back to the signed series for them).
+        """
+        try:
+            vec = self._load_pkl(COMPONENT_FILE)
+        except FileNotFoundError:
+            return {}
+        out = {str(k): np.asarray(v, dtype=float) for k, v in vec.items()
+               if v is not None and np.ndim(v) == 2 and len(v) > 1}
+        if rois is not None:
+            wanted = set(rois)
+            out = {k: v for k, v in out.items() if k in wanted}
+        return out
+
+    def has_component_series(self) -> bool:
+        """Whether the run wrote ``step6_roi_timeseries_vector.pkl``."""
+        return (self.data_dir / COMPONENT_FILE).exists()
 
     def load_sfreq(self) -> float:
         """Extract sampling frequency.

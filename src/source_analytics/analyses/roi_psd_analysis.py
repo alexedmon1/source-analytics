@@ -14,6 +14,7 @@ import pandas as pd
 from ..config import StudyConfig
 from ..io.discovery import SubjectInfo
 from ..io.loader import SubjectLoader
+from ..spectral.component_power import collapse_components
 from ..spectral.psd import compute_psd_multiroi
 from ..spectral.band_power import (
     delta_reference_kwargs,
@@ -21,6 +22,7 @@ from ..spectral.band_power import (
     relative_power_kwargs,
 )
 from ..results_spec import POWER_CAVEATS, POWER_MEASURES, POWER_UNITS, ResultsSpec, SpecTable
+from ._component_power import ComponentPowerMixin
 from .base import BaseAnalysis
 
 logger = logging.getLogger(__name__)
@@ -42,7 +44,7 @@ def _find_r_script_dir() -> Path:
     )
 
 
-class ROIPsdAnalysis(BaseAnalysis):
+class ROIPsdAnalysis(ComponentPowerMixin, BaseAnalysis):
     """ROI-level power spectral density analysis with group comparisons.
 
     Python computes PSD and band power, exports CSVs.
@@ -89,6 +91,7 @@ class ROIPsdAnalysis(BaseAnalysis):
 
     def setup(self) -> None:
         self._subject_band_power.clear()
+        self._band_power_rows = []
         self._subject_psd_curves.clear()
         self._subject_groups.clear()
 
@@ -99,7 +102,8 @@ class ROIPsdAnalysis(BaseAnalysis):
             signed=True, atlas_dir=self._atlas_dir, rois=self.config.rois, drop=self.config.drop_parcels,
         )
         sfreq = loader.load_sfreq()
-        draws = self._equalize_roi_timeseries(roi_ts, sfreq)
+        draws = self._equalize_roi_timeseries(
+            self._spectral_input(loader, roi_ts, subject), sfreq)
 
         if self._sfreq is None:
             self._sfreq = sfreq
@@ -125,7 +129,7 @@ class ROIPsdAnalysis(BaseAnalysis):
         dref_kwargs = delta_reference_kwargs(self.config.raw.get("delta_reference"))
 
         for draw_ts in draws:
-            roi_psds = compute_psd_multiroi(draw_ts, sfreq, fmax=fmax)
+            roi_psds = collapse_components(compute_psd_multiroi(draw_ts, sfreq, fmax=fmax))
 
             for roi_name, (freqs, psd) in roi_psds.items():
                 freqs_out = freqs
@@ -181,6 +185,7 @@ class ROIPsdAnalysis(BaseAnalysis):
             return
 
         band_df.to_csv(data_dir / "band_power.csv", index=False)
+        self._write_band_power_record()
         logger.info("Exported band_power.csv (%d rows)", len(band_df))
 
         # PSD curves CSV

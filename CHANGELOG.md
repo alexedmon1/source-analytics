@@ -4,6 +4,20 @@
 
 ### Added
 
+- **Band power from summed component power (D10 step 4b; source-localization 0.9.14, its decision D6).** From
+  0.9.14 a free-orientation source's signed series is its projection on one fixed direction, so a source pointing
+  the other way is not in it. `roi_psd` and `roi_aperiodic` now take the power spectrum of each of a parcel's x, y
+  and z component series (`step6_roi_timeseries_vector.pkl`) and sum them, as source-localization's `study analyze`
+  does; a parcel with one component keeps its signed series. Monte Carlo runs with free sources, which have
+  written components since 0.9.2, use them too, so **their `roi_psd` and `roi_aperiodic` numbers change**. Runs
+  without the file give the same numbers as before (the components are cut at the same random epochs; pinned in
+  tests). `data/band_power_series.csv` records per subject what its spectra came from, and `ANALYSIS_SUMMARY.md`,
+  `provenance.json` (`band_power_series`) and `analysis.json` say it. A study where some runs wrote components and
+  others did not is refused; `band_power_series: signed` in the study file reads the signed series for everyone and
+  reproduces the earlier numbers. The Bayesian engine reads `roi_psd`'s `band_power.csv`, so it follows.
+- **The pooling check compares the signed series' orientation** (`inverse.signed_orientation`, source-localization
+  0.9.14: `leadfield`, or `per_epoch_variance` before it), so a study mixing runs from before and after 0.9.14 is
+  refused, naming the setting, unless the newer runs were made with the old rule. It is in `provenance.json` too.
 - **`source-analytics posthoc wpet`: the within-parcel exclusion test** (`posthoc/`, `docs/methods/WPET.md`). Tests whether
   an electrode field is consistent with one structure alone inside a parcel, against named others, using
   source-localization's head-model export. It can exclude a structure and cannot name one. Declared in the study YAML's
@@ -101,6 +115,7 @@
 
 ### Fixed
 
+- **The README's input table said `roi_psd` and `roi_aperiodic` read the magnitude series.** They read the signed series (and now the component series); the magnitude series is read only by the legacy `signed=False` path.
 - The on-the-fly ROI extraction (runs without `step6_*` files) returned its first, uncached result without applying
   the study's ROI list; it is applied now, as it was on every later call.
 

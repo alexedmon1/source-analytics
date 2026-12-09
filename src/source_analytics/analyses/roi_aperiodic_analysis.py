@@ -12,9 +12,11 @@ import pandas as pd
 from ..config import StudyConfig
 from ..io.discovery import SubjectInfo
 from ..io.loader import SubjectLoader
+from ..spectral.component_power import collapse_components
 from ..spectral.psd import compute_psd_multiroi
 from ..spectral.aperiodic import fit_aperiodic_multiroi, resolve_freq_range
 from ..results_spec import ResultsSpec, SpecTable
+from ._component_power import ComponentPowerMixin
 from .base import BaseAnalysis
 
 logger = logging.getLogger(__name__)
@@ -34,7 +36,7 @@ def _find_r_script_dir() -> Path:
     )
 
 
-class ROIAperiodicAnalysis(BaseAnalysis):
+class ROIAperiodicAnalysis(ComponentPowerMixin, BaseAnalysis):
     """ROI-level aperiodic (1/f) spectral analysis with group comparisons.
 
     Python fits specparam/FOOOF per ROI per subject, exports CSV.
@@ -76,6 +78,7 @@ class ROIAperiodicAnalysis(BaseAnalysis):
 
     def setup(self) -> None:
         self._subject_aperiodic.clear()
+        self._band_power_rows = []
         self._subject_groups.clear()
 
     def process_subject(self, subject: SubjectInfo) -> None:
@@ -85,7 +88,8 @@ class ROIAperiodicAnalysis(BaseAnalysis):
             signed=True, atlas_dir=self._atlas_dir, rois=self.config.rois, drop=self.config.drop_parcels,
         )
         sfreq = loader.load_sfreq()
-        draws = self._equalize_roi_timeseries(roi_ts, sfreq)
+        draws = self._equalize_roi_timeseries(
+            self._spectral_input(loader, roi_ts, subject), sfreq)
 
         if self._sfreq is None:
             self._sfreq = sfreq
@@ -102,7 +106,7 @@ class ROIAperiodicAnalysis(BaseAnalysis):
         roi_params_accum: dict[str, list[dict]] = {}
 
         for draw_ts in draws:
-            roi_psds = compute_psd_multiroi(draw_ts, sfreq, fmin=1.0, fmax=100.0)
+            roi_psds = collapse_components(compute_psd_multiroi(draw_ts, sfreq, fmin=1.0, fmax=100.0))
             aperiodic_params = fit_aperiodic_multiroi(
                 roi_psds, freq_range=resolve_freq_range(
                     self.config.raw.get("roi_aperiodic")))
@@ -140,6 +144,7 @@ class ROIAperiodicAnalysis(BaseAnalysis):
             return
 
         df.to_csv(data_dir / "aperiodic_params.csv", index=False)
+        self._write_band_power_record()
         logger.info("Exported aperiodic_params.csv (%d rows)", len(df))
 
         # Log summary

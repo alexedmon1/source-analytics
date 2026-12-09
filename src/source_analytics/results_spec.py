@@ -196,6 +196,24 @@ def region_caveats(level: str, record: dict) -> list[str]:
     return [REGION_LEAKAGE_CAVEAT]
 
 
+def band_power_caveats(record: dict) -> list[str]:
+    """What the spectra were computed from (source-localization 0.9.14, D6), for modules that record it."""
+    bp = record.get("band_power_series") or {}
+    sources = bp.get("from") or {}
+    if not sources:
+        return []
+    named = {"components": "the summed x, y and z component powers",
+             "components where available": "the summed component powers where a parcel has components, "
+                                           "the signed series otherwise",
+             "signed": "the signed series"}
+    parts = "; ".join(f"{named.get(k, k)} ({n} subject{'s' if n != 1 else ''})" for k, n in sources.items())
+    text = f"Spectra were computed from {parts}; band_power_series: {bp.get('setting')}."
+    if "signed" in sources and bp.get("setting") != "signed":
+        text += (" These runs predate source-localization's component series (0.9.14), so their band power "
+                 "comes from the signed series.")
+    return [text]
+
+
 def available() -> bool:
     return lumiere is not None
 
@@ -615,7 +633,7 @@ def _write(analysis, spec: ResultsSpec, record: dict, started: str) -> Any:
                                                 "for omnibus rows, the standardized slope for regressions"},
         "tables": tables,
         "caveats": [*spec.caveats, *common_caveats(all_rows, folder, {p.name for _t, p in found}),
-                    *region_caveats(level, record)],
+                    *region_caveats(level, record), *band_power_caveats(record)],
         "run": {"id": run_id, "label": f"{analysis.name} on {paradigm}" if paradigm else analysis.name},
     }
     declared = contrasts(analysis.config, all_rows)
