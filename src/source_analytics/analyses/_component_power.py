@@ -1,6 +1,6 @@
 """Band power from summed component power, for the modules that take spectra of parcel series.
 
-``roi_psd`` and ``roi_aperiodic`` mix this in ahead of ``BaseAnalysis``. See
+``roi_psd``, ``roi_aperiodic`` and ``roi_signature`` mix this in ahead of their base class. See
 ``spectral/component_power.py`` for the method and source-localization 0.9.14 (decision D6) for why.
 """
 

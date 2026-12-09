@@ -232,6 +232,35 @@ class TestModules:
         out = _run_module(sample_config_yaml, "roi_aperiodic")
         assert set(pd.read_csv(out / "data" / "band_power_series.csv")["band_power_from"]) == {"components"}
 
+    def test_roi_signature_sums_components(self, sample_config_yaml, synthetic_study_dir):
+        """d991: roi_signature's features follow roi_psd. Exactness first: components [signed, 0, 0] give the signed
+        features exactly (the extra rows move no epoch window); then a real 40 Hz y component raises gamma."""
+        feats = lambda d: pd.read_csv(d / "data" / "roi_signature_features.csv")   # noqa: E731
+        signed = feats(_run_module(sample_config_yaml, "roi_signature"))
+        _add_components(synthetic_study_dir, scale_y=0.0)
+        for data_dir in synthetic_study_dir.glob("*/*/data"):                # z = 0 too: x alone is the signal
+            with open(data_dir / COMPONENT_FILE, "rb") as f:
+                comps = pickle.load(f)
+            with open(data_dir / COMPONENT_FILE, "wb") as f:
+                pickle.dump({r: np.stack([c[0], 0 * c[1], 0 * c[2]]) for r, c in comps.items()}, f)
+        out = _run_module(sample_config_yaml, "roi_signature")
+        rec = pd.read_csv(out / "data" / "band_power_series.csv")
+        assert set(rec["band_power_from"]) == {"components"}
+        pd.testing.assert_frame_equal(signed, feats(out), rtol=1e-6)        # float32 component file
+
+        _add_components(synthetic_study_dir)
+        summed = feats(_run_module(sample_config_yaml, "roi_signature"))
+        m = signed.merge(summed, on=["subject", "roi", "band"], suffixes=("_signed", "_sum"))
+        gamma = m[m["band"].str.lower().str.contains("gamma")]
+        assert (gamma["relative_sum"] > gamma["relative_signed"]).all()
+        opt_out = feats(_run_module(sample_config_yaml, "roi_signature", raw={"band_power_series": "signed"}))
+        pd.testing.assert_frame_equal(signed, opt_out)
+
+    def test_roi_signature_refuses_mixed_component_files(self, sample_config_yaml, synthetic_study_dir):
+        _add_components(synthetic_study_dir, subjects={"subj_000"})
+        with pytest.raises(ValueError, match="component series"):
+            _run_module(sample_config_yaml, "roi_signature")
+
     def test_mixed_component_files_are_refused(self, sample_config_yaml, synthetic_study_dir):
         _add_components(synthetic_study_dir, subjects={"subj_000"})
         with pytest.raises(ValueError, match="component series"):

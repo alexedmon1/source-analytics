@@ -83,7 +83,7 @@ figures → summary`. `DEFAULT_RUN_STEPS` excludes `figures`.
   check Lumière (`lumiere/gallery/digest.py`, `gallery/static/gallery.js`), not source-lightbox.
 - Band power CSVs carry `absolute` (mean power density, dB/Hz) and `relative`.
   There is no `dB` column.
-- `roi_psd` / `roi_aperiodic` spectra are the summed x/y/z component powers where the run wrote
+- `roi_psd` / `roi_aperiodic` / `roi_signature` spectra are the summed x/y/z component powers where the run wrote
   `step6_roi_timeseries_vector.pkl` (source-localization 0.9.14, D6), else the signed series;
   `data/band_power_series.csv` says which per subject. `band_power_series: signed` restores the old path.
 

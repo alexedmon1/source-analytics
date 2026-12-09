@@ -7,6 +7,10 @@ feature estimator matches ``electrode_signature`` exactly (Welch PSD per series,
 relative band power, this module's own ``epoch_sampling``), so where both ran on
 the same epochs the accuracies are directly comparable.
 
+Where the run wrote component series (source-localization 0.9.14, D6), a parcel's spectrum is the sum of its x, y
+and z component spectra, as in ``roi_psd`` (``_component_power.ComponentPowerMixin``); ``band_power_series: signed``
+reads the signed series, as before. Either way the features are relative band power per parcel.
+
 Unlike ``vertex_signature`` it needs no vertex-level estimate, so it runs on any
 ROI output, including Monte Carlo operators, which never build one.
 
@@ -31,7 +35,9 @@ import matplotlib.pyplot as plt
 from ..io.discovery import SubjectInfo
 from ..io.loader import SubjectLoader
 from ..spectral.band_power import extract_band_power, relative_power_kwargs
+from ..spectral.component_power import collapse_components, parcel_of
 from ..spectral.psd import compute_psd
+from ._component_power import ComponentPowerMixin
 from .electrode_signature_analysis import (
     ElectrodeSignatureAnalysis,
     render_signature_comparison,
@@ -41,7 +47,7 @@ from .electrode_signature_analysis import (
 logger = logging.getLogger(__name__)
 
 
-class ROISignatureAnalysis(ElectrodeSignatureAnalysis):
+class ROISignatureAnalysis(ComponentPowerMixin, ElectrodeSignatureAnalysis):
     """Per-parcel neural-signature (classification) analysis."""
 
     name = "roi_signature"
@@ -65,6 +71,7 @@ class ROISignatureAnalysis(ElectrodeSignatureAnalysis):
         self._ch_names = None
         self._ch_coords = None
         self._signature_results.clear()
+        self._band_power_rows = []
 
     def process_subject(self, subject: SubjectInfo) -> None:
         loader = SubjectLoader(subject.data_dir)
@@ -77,15 +84,21 @@ class ROISignatureAnalysis(ElectrodeSignatureAnalysis):
         if self._ch_names is None:
             self._ch_names = rois   # feature order; statistics() matches by name
 
-        data = np.stack([np.asarray(roi_ts[r], dtype=float) for r in rois])
+        # one row per series to take a spectrum of: a parcel's components (cut at the same epochs as every other
+        # row by the sampler) or its signed series
+        series = self._spectral_input(loader, roi_ts, subject)
+        rows = list(series)
+        parcel = [parcel_of(r) for r in rows]
+        idx = {roi: [i for i, p in enumerate(parcel) if p == roi] for roi in rois}
+        data = np.stack([np.asarray(series[r], dtype=float) for r in rows])
         fmax = max(hi for _, hi in self.config.bands.values()) + 10
         rel: dict[tuple[str, str], list[float]] = {}
         for draw in self._get_draws(data, sfreq):
-            for i, roi in enumerate(rois):
-                x = draw[i, :]
-                if np.all(x == 0) or np.any(np.isnan(x)):
-                    continue
-                freqs, psd = compute_psd(x, sfreq, fmax=fmax)
+            # a parcel with no signal (every row zero) or a NaN in any row is left out of this draw
+            bad = {roi for roi, ix in idx.items() if np.any(np.isnan(draw[ix])) or np.all(draw[ix] == 0)}
+            per_row = {r: compute_psd(draw[i, :], sfreq, fmax=fmax)
+                       for i, r in enumerate(rows) if parcel[i] not in bad}
+            for roi, (freqs, psd) in collapse_components(per_row).items():
                 bp = extract_band_power(
                     freqs, psd, self._selected_bands(),
                     **relative_power_kwargs(self.config.raw.get("relative_power")))
@@ -105,6 +118,7 @@ class ROISignatureAnalysis(ElectrodeSignatureAnalysis):
 
     def aggregate(self) -> None:
         super().aggregate()
+        self._write_band_power_record()
         if self._ch_names:
             # The results pickle stores weights without names; figures-only runs
             # need the order back.

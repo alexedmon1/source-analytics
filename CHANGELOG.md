@@ -4,6 +4,13 @@
 
 ### Added
 
+- **`roi_signature` takes its spectra from summed component power too** (item d991, after D10 step 4b). Where the
+  run wrote `step6_roi_timeseries_vector.pkl`, each parcel's relative band power comes from the sum of its x, y and
+  z component spectra, cut at the same epochs, as in `roi_psd` and `roi_aperiodic`; before, it read the signed
+  series, which from source-localization 0.9.14 misses a source perpendicular to its direction. **Its features and
+  accuracies change on such runs.** Runs without the file give the same features as before (pinned: components of
+  [signed, 0, 0] reproduce them), `data/band_power_series.csv` records the source per subject, a study mixing runs
+  with and without the file is refused, and `band_power_series: signed` restores the old features.
 - **Band power from summed component power (D10 step 4b; source-localization 0.9.14, its decision D6).** From
   0.9.14 a free-orientation source's signed series is its projection on one fixed direction, so a source pointing
   the other way is not in it. `roi_psd` and `roi_aperiodic` now take the power spectrum of each of a parcel's x, y

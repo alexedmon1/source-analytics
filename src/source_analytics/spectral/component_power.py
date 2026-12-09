@@ -4,7 +4,7 @@ From 0.9.14 a free-orientation source's signed series is its projection on one f
 source pointing the other way is not in it. Its power is the sum of the powers of its x, y and z
 component series (``step6_roi_timeseries_vector.pkl``), which is linear in source power and depends on
 no choice of direction. source-localization's ``study analyze`` computes band power that way; this module
-lets ``roi_psd`` and ``roi_aperiodic`` do the same.
+lets ``roi_psd``, ``roi_aperiodic`` and ``roi_signature`` do the same.
 
 The components enter the epoch sampler as rows of their own, so every component of a parcel is cut at
 the same windows as every other series; their power spectra are summed after Welch. A parcel without
@@ -66,6 +66,11 @@ def expand_components(
             out[f"{roi}{_SEP}{i}"] = row
         n += 1
     return out, n
+
+
+def parcel_of(row: str) -> str:
+    """The parcel an expanded row belongs to (the row's own name for a signed series)."""
+    return row.partition(_SEP)[0]
 
 
 def collapse_components(per_row: dict) -> dict:

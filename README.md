@@ -237,17 +237,17 @@ What it looks for depends on the level:
 | File | Format | Contents |
 |------|--------|----------|
 | `step6_roi_timeseries_signed.pkl` | pickle | `Dict[str, ndarray]` — ROI timeseries, **signed**; what every ROI module reads (connectivity, PAC and directed need the phase) |
-| `step6_roi_timeseries_vector.pkl` | pickle | `Dict[str, ndarray (n_components, n_times)]` — each parcel's x, y and z component series (fixed sampling from source-localization 0.9.14; Monte Carlo with free sources from 0.9.2). `roi_psd` and `roi_aperiodic` take their spectra from it (below) |
+| `step6_roi_timeseries_vector.pkl` | pickle | `Dict[str, ndarray (n_components, n_times)]` — each parcel's x, y and z component series (fixed sampling from source-localization 0.9.14; Monte Carlo with free sources from 0.9.2). `roi_psd`, `roi_aperiodic` and `roi_signature` take their spectra from it (below) |
 | `step6_roi_timeseries_magnitude.pkl` | pickle | `Dict[str, ndarray]` — ROI timeseries, **unsigned**; read only by the legacy `signed=False` path |
 | `roi_timeseries_signed.set` / `roi_timeseries_magnitude.set` | EEGLAB | same data + metadata (sfreq) |
 
 A run with no `step6_*` files falls back to extracting the parcel series on the
 fly from `step5_stc_*.pkl` + `step3_source_coords_mm.npy` using the atlas.
 
-**Band power from summed component power** (`roi_psd`, `roi_aperiodic`). From
+**Band power from summed component power** (`roi_psd`, `roi_aperiodic`, `roi_signature`). From
 source-localization 0.9.14 (its decision D6) a free-orientation source's signed series
 is its projection on one fixed direction, the source's leadfield direction, so a source
-pointing the other way is not in it. Where the run wrote the component file, these two
+pointing the other way is not in it. Where the run wrote the component file, these
 modules take the power spectrum of each of a parcel's components and sum them, as
 source-localization's `study analyze` does: it is linear in source power and depends on
 no direction. A parcel with one component (fixed orientation, a one-direction Monte
@@ -511,7 +511,7 @@ paradigms:
 | `electrode.exclude_events` (or `<analysis>.exclude_events`) | electrode modules | fnmatch patterns on epoch event names; matching epochs are dropped on load (default none; see "Input") |
 | `electrode_categories` | `electrode_psd`, `electrode_aperiodic`, `electrode_evoked` (R region tier; `electrode_evoked` also its region hypothesis table), `electrode_connectivity` (cluster regions) | region → electrodes |
 | `drop_parcels` | region-level modules (Python + R) | parcels left out of the whole study, e.g. one some subject's run has no sources in (see "Run provenance"); removed from `roi_categories` and profiles' ROIs |
-| `band_power_series` | `roi_psd`, `roi_aperiodic` | `component_sum` (default): spectra from the summed component powers where the run wrote `step6_roi_timeseries_vector.pkl`; `signed`: the signed series for every subject, as before source-localization 0.9.14 (see "Input") |
+| `band_power_series` | `roi_psd`, `roi_aperiodic`, `roi_signature` | `component_sum` (default): spectra from the summed component powers where the run wrote `step6_roi_timeseries_vector.pkl`; `signed`: the signed series for every subject, as before source-localization 0.9.14 (see "Input") |
 | `<analysis>.r_timeout_sec` | R-backed analyses | wall-clock limit for that module's R statistics step; unset = no limit. A step that fails or times out fails the run (exit 1); a paradigm-wide run finishes its other modules first |
 | `epoch_sampling` | spectral/connectivity, all levels | random-epoch resampling (`n_bootstrap: 0` = full timeseries). Precedence: global → `<paradigm>.epoch_sampling` → per-analysis block |
 | `jobs` | `run --jobs` default | worker count when `--jobs` is not given |
@@ -624,7 +624,7 @@ directed families is tracked, equation-checked, in
 |---|---|---|---|
 | `roi_psd`, `electrode_psd` | ROI, elec | band power (Welch PSD; for `roi_psd`, the summed x/y/z component power where the run wrote it). CSV columns: `absolute` = mean power density in dB/Hz, `relative` = fraction of total; optional `delta_ref` under a profile. There is no separate `dB` column | Welch 1967 |
 | `roi_aperiodic`, `electrode_aperiodic` | ROI, elec | 1/f aperiodic (offset, exponent) + oscillatory peaks; default fit window **12–45 Hz** | Donoghue 2020 (specparam) |
-| `roi_signature` | ROI | per-parcel neural signature: multi-model decoding on band power, permutation p | — |
+| `roi_signature` | ROI | per-parcel neural signature: multi-model decoding on relative band power (the summed x/y/z component power where the run wrote it, as `roi_psd`), permutation p | — |
 
 ### Connectivity (same-frequency functional connectivity)
 
@@ -953,7 +953,7 @@ Four things worth noting:
   which left no manifest. They are counted, never guessed at — a record that
   quietly claimed settings for them would be worse than one that says how many
   are unaccounted for.
-- **`band_power_series`** (`roi_psd`, `roi_aperiodic`): the study's setting and how many
+- **`band_power_series`** (`roi_psd`, `roi_aperiodic`, `roi_signature`): the study's setting and how many
   subjects' spectra came from each series, e.g.
   `{"setting": "component_sum", "from": {"components": 12}}` (see "Input: the
   source-localization handoff").
